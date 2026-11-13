@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AssistantController;
 use App\Http\Middleware\EnsureSupabaseLogin;
 use App\Services\N8nNotifier;
 use Illuminate\Http\Request;
@@ -356,6 +357,10 @@ Route::middleware(EnsureSupabaseLogin::class)->group(function () {
             'jenis' => $jenis,
         ]);
     })->name('letters.flow');
+
+    // ---- AI Assistant (rule-based, tanpa AI) ----
+    Route::get('/assistant', [AssistantController::class, 'index'])->name('assistant');
+    Route::post('/assistant/ask', [AssistantController::class, 'ask'])->name('assistant.ask');
 
     // ---- Kelola Surat: daftar ----
     Route::get('/surat', function (Request $request) {
