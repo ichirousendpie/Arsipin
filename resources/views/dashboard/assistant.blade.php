@@ -7,7 +7,7 @@
 
     <div class="mb-6">
         <h1 class="text-3xl font-bold text-white">AI Assistant</h1>
-        <p class="text-slate-400 mt-1">Tanya seputar Arsipin atau data surat Anda. Jawaban berbasis aturan, bukan AI.</p>
+        <p class="text-slate-400 mt-1">Tanya seputar Arsipin atau data surat Anda, AI Assistant akan membantu menjawabnya!</p>
     </div>
 
     <div class="bg-[#131a2e] border border-slate-800 rounded-[24px] flex flex-col h-[calc(100vh-15rem)] min-h-[460px] overflow-hidden">
