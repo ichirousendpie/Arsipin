@@ -1,0 +1,228 @@
+{
+  "name": "Arsipin - Notifikasi Surat ke Gmail",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "arsipin-surat",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "115b84de-a482-4e03-87ea-7990b0a4418d",
+      "name": "Arsipin masuk",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        -48
+      ],
+      "webhookId": "52c8f5a2-1add-4b5d-8db3-4ec141981c64",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "b8QJGrUFf3g81syn",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Cek kiriman dari Arsipin sebelum dibuatkan email\nconst kiriman = $input.first().json;\nconst body = kiriman.body || {};\nconst letter = body.letter || {};\n\nconst eventValid = ['letter.created', 'letter.updated', 'letter.deleted'].includes(body.event);\nconst kosong = ['nomor_surat', 'perihal'].filter(k => !letter[k]);\n\nlet alasan = '';\nif (body.app !== 'arsipin') alasan = 'bukan kiriman dari Arsipin';\nelse if (!eventValid) alasan = 'event tidak dikenal';\nelse if (kosong.length) alasan = 'data surat tidak lengkap: ' + kosong.join(', ');\n\nreturn [{ json: { valid: alasan === '', alasan, body } }];\n"
+      },
+      "id": "2c60d9a3-e4a8-4bea-aeb1-8086f0f648cb",
+      "name": "Validasi",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1000000-0000-4000-8000-000000000001",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "29c816ac-9e50-44b6-aeba-b76e398dd292",
+      "name": "Data valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, pesan: \"diterima\" } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "968b1c36-4f0f-415e-85a4-839eaf6e268c",
+      "name": "Balas diterima",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Menyusun subjek dan isi email dari data surat\nconst body = $('Validasi').first().json.body;\nconst l = body.letter || {};\nconst p = body.previous || null;\nconst event = body.event;\n\nconst rapi = (v) => (v === null || v === undefined || String(v).trim() === '') ? '-' : String(v).trim();\nconst huruf = (v) => { const s = rapi(v); return s === '-' ? s : s.charAt(0).toUpperCase() + s.slice(1); };\nconst tanggal = (v) => { const s = rapi(v); return s === '-' ? s : s.slice(0, 10); };\n\nconst judul = {\n  'letter.created': { subjek: 'Surat baru', kepala: 'SURAT BARU' },\n  'letter.updated': { subjek: 'Surat diperbarui', kepala: 'SURAT DIPERBARUI' },\n  'letter.deleted': { subjek: 'Surat dihapus', kepala: 'SURAT DIHAPUS' },\n}[event];\n\nlet waktu = rapi(body.occurred_at);\nconst d = new Date(body.occurred_at);\nif (!isNaN(d)) {\n  waktu = d.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' }) + ' WIB';\n}\n\nconst baris = [\n  judul.kepala + ' - ARSIPIN',\n  '',\n  'Nomor surat: ' + rapi(l.nomor_surat),\n  'Jenis: ' + huruf(l.jenis),\n  'Perihal: ' + rapi(l.perihal),\n  'Pihak: ' + rapi(l.pihak),\n  'Kategori: ' + huruf(l.kategori),\n  'Jalur: ' + huruf(l.jalur),\n  'Tanggal surat: ' + tanggal(l.tanggal_surat),\n];\nif (rapi(l.tanggal_selesai) !== '-') baris.push('Tanggal selesai: ' + tanggal(l.tanggal_selesai));\nbaris.push('Status: ' + huruf(l.status));\nif (rapi(l.lampiran_url) !== '-') baris.push('Lampiran: ' + rapi(l.lampiran_url));\nif (rapi(l.catatan) !== '-') baris.push('Catatan: ' + rapi(l.catatan));\nbaris.push('');\n\nif (event === 'letter.updated' && p) {\n  const label = {\n    jenis: 'Jenis', nomor_surat: 'Nomor surat', perihal: 'Perihal', pihak: 'Pihak',\n    kategori: 'Kategori', jalur: 'Jalur', tanggal_surat: 'Tanggal surat',\n    tanggal_selesai: 'Tanggal selesai', status: 'Status', lampiran_url: 'Lampiran', catatan: 'Catatan',\n  };\n  const ubah = [];\n  for (const k of Object.keys(label)) {\n    const lama = k.startsWith('tanggal') ? tanggal(p[k]) : rapi(p[k]);\n    const baru = k.startsWith('tanggal') ? tanggal(l[k]) : rapi(l[k]);\n    if (lama !== baru) ubah.push('- ' + label[k] + ': ' + lama + ' → ' + baru);\n  }\n  baris.push('Perubahan:');\n  baris.push(...(ubah.length ? ubah : ['- (tidak ada isian yang berubah)']));\n  baris.push('');\n}\n\nbaris.push('Dicatat oleh: ' + rapi(body.actor && body.actor.nama));\nbaris.push('Waktu: ' + waktu);\nbaris.push('Event: ' + event);\n\nreturn [{ json: {\n  subjek: judul.subjek + ' Arsipin: ' + rapi(l.nomor_surat),\n  pesan: baris.join('\\n'),\n} }];\n"
+      },
+      "id": "37162f0f-fb64-41c3-be39-000542b31d62",
+      "name": "Susun email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "mahesatria65@gmail.com",
+        "subject": "={{ $json.subjek }}",
+        "emailType": "text",
+        "message": "={{ $json.pesan }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "Arsipin"
+        }
+      },
+      "id": "b9b541dd-e06a-4852-9516-87d0bec8b621",
+      "name": "Kirim Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1440,
+        -144
+      ],
+      "webhookId": "7e1e7a03-1b39-4108-8c0f-6fddcce2e110",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ozTIDi0b1GV0EiZ2",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, alasan: $json.alasan } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "c2d2e9fd-8efd-4ee8-a96c-4881415806bf",
+      "name": "Tolak data tidak valid",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        80
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Arsipin masuk": {
+      "main": [
+        [
+          {
+            "node": "Validasi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validasi": {
+      "main": [
+        [
+          {
+            "node": "Data valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data valid?": {
+      "main": [
+        [
+          {
+            "node": "Balas diterima",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tolak data tidak valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Balas diterima": {
+      "main": [
+        [
+          {
+            "node": "Susun email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Susun email": {
+      "main": [
+        [
+          {
+            "node": "Kirim Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "79a51bb4-bea2-4376-a556-94ba35a57398",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5c33540a841c421f98b0dc81118852108206f020495dbf32014a8ee707268109"
+  },
+  "nodeGroups": [],
+  "id": "NKLJkbyXBn9Dneis",
+  "tags": []
+}
